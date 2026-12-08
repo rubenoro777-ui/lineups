@@ -2650,10 +2650,10 @@ const ALG = (function () {
   function impHtml() {
     const m = S.ui.imp, f = m.file;
     let h = `<section class="panel impbox" id="imp" aria-labelledby="imp-h"><div class="sec-head"><h2 id="imp-h">Import old games</h2><button type="button" class="btn ghost small" id="imp-close" data-act="imp-close">Close</button></div>` +
-      `<ol class="imp-steps"><li>In Google Sheets, open <b>File</b>, then <b>Download</b>, then <b>Microsoft Excel (.xlsx)</b> for every game tab, or <b>PDF</b>.</li><li>Choose the file below, or drop it on this box. To bring in one game only, copy its <b>Week</b> tab's cells and paste them instead.</li><li>Pick a game, check who is who, then save it.</li></ol>` +
+      `<ol class="imp-steps"><li>In Google Sheets, open <b>File</b>, then <b>Download</b>, then <b>Microsoft Excel (.xlsx)</b> for every game tab, or <b>PDF</b>.</li><li>Choose the file below, or drop it on this box. To bring in one game only, take a <b>screenshot</b> of its lineup (you can paste it here), or copy its <b>Week</b> tab's cells and paste them instead.</li><li>Pick a game, check who is who, then save it.</li></ol>` +
       `<div class="imp-file"><button type="button" class="btn${f ? "" : " primary"}" id="imp-pick" data-act="imp-pick"${m.busy ? " disabled" : ""}>${f ? "Choose another file" : "Choose a file"}</button>` +
-      `<input type="file" id="imp-file" data-field="imp-file" accept=".xlsx,.xlsm,.pdf,.csv,.tsv,.txt" hidden tabindex="-1" aria-hidden="true">` +
-      (f ? `<button type="button" class="btn ghost small" id="imp-unfile" data-act="imp-unfile">Paste cells instead</button><span class="sub">${esc(f.name)}</span>` : `<span class="sub">Excel, PDF or CSV, up to 25 MB. The file is read on this device.</span>`) + `</div>`;
+      `<input type="file" id="imp-file" data-field="imp-file" accept="image/*,.png,.jpg,.jpeg,.webp,.xlsx,.xlsm,.pdf,.csv,.tsv,.txt" hidden tabindex="-1" aria-hidden="true">` +
+      (f ? `<button type="button" class="btn ghost small" id="imp-unfile" data-act="imp-unfile">Paste cells instead</button><span class="sub">${esc(f.name)}</span>` : `<span class="sub">A screenshot, Excel, PDF or CSV, up to 25 MB. You can also paste a screenshot (Ctrl+V). Read on this device.</span>`) + `</div>`;
     if (m.busy) h += `<p class="imp-sum" role="status">${esc(m.busy)}</p>`;
     if (m.err) h += `<p class="imp-bad" role="alert" id="imp-err" tabindex="-1">${esc(m.err)}</p>`;
     if (f && (f.games.length > 1 || f.games.some(g => g.saved))) h += impGamesHtml(f);
@@ -2749,7 +2749,7 @@ const ALG = (function () {
   /* ---------- Reading an Excel file, a PDF or a .csv for the importer ---------- */
   // Everything is read in the browser. Excel is a zip of XML files, opened with the browser's own inflate (no library).
   // A PDF is opened with PDF.js, loaded only when a PDF is chosen. Each tab or page becomes a grid of cells that impRead understands.
-  const IMP_MAX = { xlsx: 15e6, pdf: 25e6, text: 2e6 };
+  const IMP_MAX = { xlsx: 15e6, pdf: 25e6, text: 2e6, image: 25e6 };
   const impErr = code => Object.assign(new Error(code), { imp: code });
   const impColN = ref => { let n = 0; String(ref).replace(/[^A-Za-z]/g, "").toUpperCase().split("").forEach(ch => { n = n * 26 + ch.charCodeAt(0) - 64; }); return n - 1; };
   const impGridText = rows => rows.map(r => { const a = r.slice(); while (a.length && !a[a.length - 1]) a.pop(); return a.map(c => (/[\t\r\n"]/.test(c) ? '"' + c.replace(/"/g, '""') + '"' : c)).join("\t"); }).join("\n");
@@ -3020,7 +3020,10 @@ const ALG = (function () {
     games.forEach(g => { if (ready(g) && best.get(g.date) !== g) g.skip = best.get(g.date).name; if (!g.incSet) g.inc = ready(g) && !g.skip; });
   }
   const IMP_FILE_ERR = {
-    type: "That file type isn't supported. Choose an Excel file (.xlsx), a PDF or a .csv.",
+    type: "That file type isn't supported. Choose a screenshot, an Excel file (.xlsx), a PDF or a .csv.",
+    image: "That picture couldn't be read. Try a sharper screenshot of the lineup, or paste the cells instead.",
+    noshot: "Couldn't find the lineup in that picture. Crop the screenshot to the table (Lineup Spot, Batter Sex, Name and the inning numbers), or paste the cells instead.",
+    shotlib: "The screenshot reader didn't load. Check the connection and try again, or paste the cells instead.",
     xls: "Old Excel files (.xls) can't be read. Save it as .xlsx first, or download it as Excel from Google Sheets.",
     big: "That file is too big to read here. Download just the game tabs, or paste one tab's cells instead.",
     zip: "That doesn't look like a real Excel file. Download it again from Google Sheets as Microsoft Excel (.xlsx).",
@@ -3033,10 +3036,21 @@ const ALG = (function () {
     none: "No lineup found in that file. A game needs a table with a Name column and the inning numbers 1, 2, 3 across the top.",
     other: "That file couldn't be read. Try downloading it again, or copy the cells from the sheet and paste them instead."
   };
+  // A screenshot of the old sheet: read on this device, then handled exactly like a one-tab PDF.
+  async function impShot(file, m) {
+    if (typeof SHOTGRID === "undefined") throw impErr("shotlib");
+    const say = t => { m.busy = t + "..."; const el = document.querySelector("#imp .imp-sum[role=status]"); if (el) el.textContent = m.busy; else render(); };
+    let g;
+    try { g = await SHOTGRID.read(file, volWorker, { innings: S.settings.innings }, say); }
+    catch (e) { throw impErr(e && e.message === "load" ? "shotlib" : "image"); }
+    if (!g) throw impErr("noshot");
+    const text = impGridText(g.rows);
+    return [{ name: "Screenshot", rows: g.rows, date: impDate(text), opp: "" }];
+  }
   async function impFile(file) {
     const m = S.ui.imp; if (!m || !file || !guard()) return;
     const name = String(file.name || "file").slice(0, 120), ext = (name.match(/\.([a-z0-9]+)$/i) || ["", ""])[1].toLowerCase();
-    const kind = ext === "xlsx" || ext === "xlsm" ? "xlsx" : ext === "pdf" ? "pdf" : /^(csv|tsv|txt)$/.test(ext) ? "text" : "";
+    const kind = ext === "xlsx" || ext === "xlsm" ? "xlsx" : ext === "pdf" ? "pdf" : /^(csv|tsv|txt)$/.test(ext) ? "text" : /^(png|jpe?g|webp|gif|bmp)$/.test(ext) || /^image\/(png|jpe?g|webp|gif|bmp)$/.test(file.type || "") ? "image" : "";
     const fail = code => { m.busy = ""; m.err = IMP_FILE_ERR[code] || IMP_FILE_ERR.other; S.focusId = "imp-err"; render(); };
     if (!kind) return fail(ext === "xls" ? "xls" : "type");
     if (file.size > IMP_MAX[kind]) return fail("big");
@@ -3046,6 +3060,7 @@ const ALG = (function () {
       let sheets;
       if (kind === "xlsx") { if (head.slice(0, 2) !== "PK") throw impErr("zip"); sheets = await impXlsx(buf); }
       else if (kind === "pdf") { if (head !== "%PDF-") throw impErr("pdf"); sheets = await impPdf(buf); }
+      else if (kind === "image") sheets = await impShot(file, m);
       else sheets = [{ name: name.replace(/\.[^.]+$/, ""), rows: impCells(new TextDecoder().decode(buf)) }];
       if (S.ui.imp !== m) return;
       const games = impGames(sheets); m.busy = "";
@@ -3383,6 +3398,13 @@ const ALG = (function () {
     }
   });
 
+  // Importer: a screenshot pasted while the importer is open is read straight away.
+  document.addEventListener("paste", ev => {
+    if (!S.ui.imp || S.ui.imp.busy || !S.canWrite) return;
+    const it = Array.from((ev.clipboardData && ev.clipboardData.items) || []).find(x => x.kind === "file" && /^image\//.test(x.type));
+    const f = it && it.getAsFile(); if (!f) return;
+    ev.preventDefault(); impFile(f);
+  });
   // Importer: drop a file anywhere while it is open. A missed drop would otherwise open the file in place of the app.
   ["dragover", "drop"].forEach(type => document.addEventListener(type, ev => {
     if (!S.ui.imp || !ev.dataTransfer || Array.from(ev.dataTransfer.types || []).indexOf("Files") < 0) return;
