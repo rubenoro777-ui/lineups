@@ -3049,7 +3049,7 @@ const ALG = (function () {
     const sh = shotState(ng);
     let h = `<div class="sec-head ng-who"><h3>Upload the sheet</h3><span class="sub">A screenshot of the Google Sheet lineup</span></div>` +
       `<div class="imp-file"><button type="button" class="btn${sh.res ? "" : " primary"}" id="ng-shot-pick" data-act="ng-shot-pick"${sh.busy ? " disabled" : ""}>${sh.res ? "Choose another screenshot" : "Choose a screenshot"}</button>` +
-      `<input type="file" id="ng-shot-file" data-field="ng-shot-file" accept="image/*" hidden tabindex="-1" aria-hidden="true"><span class="sub">Or paste it here (Ctrl+V). It is read on this device and not uploaded.</span></div>`;
+      `<input type="file" id="ng-shot-file" data-field="ng-shot-file" accept="image/*" hidden tabindex="-1" aria-hidden="true"><span class="sub">Or drag it onto this page, or paste it (Ctrl+V). It is read on this device and not uploaded.</span></div>`;
     if (sh.busy) h += `<p class="imp-sum" id="ng-shot-status" role="status">${esc(sh.busy)}</p>`;
     if (sh.err) h += `<p class="imp-bad" role="alert" id="ng-shot-err" tabindex="-1">${esc(sh.err)}</p>`;
     if (sh.res) {
@@ -3452,21 +3452,25 @@ const ALG = (function () {
 
   // Importer: a screenshot pasted while the importer is open is read straight away.
   document.addEventListener("paste", ev => {
-    const ngp = S.ui.newOpen && S.ui.ng && S.ui.ng.mode === "shot" ? S.ui.ng : null;
+    const ngp = S.ui.ng && S.ui.ng.mode === "shot" && document.getElementById("ng-shot-file") ? S.ui.ng : null;
     if (!S.canWrite || (ngp ? ngp.shot && ngp.shot.busy : !S.ui.imp || S.ui.imp.busy)) return;
     const it = Array.from((ev.clipboardData && ev.clipboardData.items) || []).find(x => x.kind === "file" && /^image\//.test(x.type));
     const f = it && it.getAsFile(); if (!f) return;
     ev.preventDefault(); if (ngp) shotFile(f); else impFile(f);
   });
-  // Importer: drop a file anywhere while it is open. A missed drop would otherwise open the file in place of the app.
+  // Importer / New lineup > From a screenshot: drop a file anywhere while it is open. A missed drop would otherwise open the file in place of the app.
+  const dropBox = () => document.getElementById("imp") || document.querySelector(".ng-shot-drop") || document.querySelector(".imp-file");
   ["dragover", "drop"].forEach(type => document.addEventListener(type, ev => {
-    if (!S.ui.imp || !ev.dataTransfer || Array.from(ev.dataTransfer.types || []).indexOf("Files") < 0) return;
-    ev.preventDefault(); const box = document.getElementById("imp");
+    if (!ev.dataTransfer || Array.from(ev.dataTransfer.types || []).indexOf("Files") < 0) return;
+    const ngp = S.ui.ng && S.ui.ng.mode === "shot" && document.getElementById("ng-shot-file") ? S.ui.ng : null;
+    if (!S.ui.imp && !ngp) return;
+    ev.preventDefault(); const box = dropBox();
     if (type === "dragover") { if (box) box.classList.add("imp-drag"); return; }
     if (box) box.classList.remove("imp-drag");
-    if (ev.dataTransfer.files[0]) impFile(ev.dataTransfer.files[0]);
+    const f = ev.dataTransfer.files[0]; if (!f || !S.canWrite) return;
+    if (ngp) { if (!(ngp.shot && ngp.shot.busy)) shotFile(f); } else impFile(f);
   }));
-  document.addEventListener("dragleave", ev => { if (!ev.relatedTarget) { const box = document.getElementById("imp"); if (box) box.classList.remove("imp-drag"); } });
+  document.addEventListener("dragleave", ev => { if (!ev.relatedTarget) document.querySelectorAll(".imp-drag").forEach(x => x.classList.remove("imp-drag")); });
 
   document.addEventListener("input", ev => {
     const el = ev.target; const f = el.dataset && el.dataset.field; if (!f) return;
