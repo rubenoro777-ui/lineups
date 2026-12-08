@@ -239,7 +239,7 @@ select option { background: var(--surface); color: var(--ink); }
 .toast.act { display: flex; align-items: center; gap: 16px; padding: 8px 8px 8px 20px; pointer-events: auto; }
 .t-undo { min-height: 40px; padding: 0 18px; border: 0; border-radius: 10px; background: var(--accent); color: var(--accent-ink); font: inherit; font-weight: 700; cursor: pointer; }
 /* New lineup: three ways to start */
-.ng-modes { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; margin: 4px 0 12px; }
+.ng-modes { display: grid; grid-template-columns: repeat(auto-fit, minmax(200px, 1fr)); gap: 10px; margin: 4px 0 12px; }
 .ng-mode { display: grid; grid-template-columns: auto minmax(0, 1fr); column-gap: 10px; row-gap: 2px; align-content: start; padding: 14px; min-height: 44px; border: 1.5px solid var(--line-2); border-radius: 14px; background: var(--surface); color: var(--ink); text-align: left; font: inherit; cursor: pointer; }
 .ng-mode svg { grid-row: span 2; color: var(--ink-3); margin-top: 1px; }
 .ng-mode b { font-size: 16px; }

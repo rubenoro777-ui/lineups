@@ -1653,16 +1653,16 @@ const ALG = (function () {
       `<b aria-live="polite">${c}</b>` +
       `<button type="button" class="btn small" id="ng-sub-${sex}-more" data-act="ng-sub" data-sex="${sex}" data-d="1" aria-label="One more ${label.toLowerCase()}"${c >= MAX_SUBS ? " disabled" : ""}>+</button></div>`;
     const past = last ? gameOptions("", ng.src) : "";
-    const mode = ng.mode === "copy" && past ? "copy" : ng.mode === "empty" ? "empty" : "fill";
+    const mode = ng.mode === "copy" && past ? "copy" : ng.mode === "empty" ? "empty" : ng.mode === "shot" ? "shot" : "fill";
     // Three ways to start. Each card says what it does; the form below shows only what that way needs.
     const modes = NG_MODES.map(([k, label, desc, icon]) => `<button type="button" class="ng-mode" id="ng-mode-${k}" data-act="ng-mode" data-v="${k}" aria-pressed="${mode === k}"${k === "copy" && !past ? " disabled" : ""}>${icon}<b>${label}</b><small>${k === "copy" && !past ? "No past games yet." : desc}</small></button>`).join("");
-    const who = mode === "copy" ? "" :
+    const who = mode === "copy" ? "" : mode === "shot" ? shotHtml(ng) :
       `<div class="sec-head ng-who"><h3>Who's here?</h3><span class="sub">Tap a name to take someone out or put them back.</span></div>` +
       (past ? `<div class="loader ng-same"><label class="fld">Same players as<select id="ng-roster-src" data-field="ng-same">${gameOptions("", ng.same || ng.src)}</select></label><button type="button" class="btn" data-act="ng-use-game">Use those players</button></div>` : "") +
       `<div class="pickgrid">${list.map(p => `<button type="button" class="pick" id="pick-${esc(p.id)}" data-act="ng-toggle" data-pid="${esc(p.id)}" aria-pressed="${ng.sel.has(p.id)}"><span class="tick" aria-hidden="true">✓</span>${esc(fullName(p))}<small class="${p.sex === "F" ? "f" : "m"}">${p.sex === "F" ? "F" : "M"}</small></button>`).join("")}</div>` +
       `<p class="sub" style="margin-top:14px">Someone filling in? Add subs. They show as Sub (F) or Sub (M).</p><div class="subrow">${subCtl("F", "Women subs", subF)}${subCtl("M", "Men subs", subM)}</div>` +
       `<p class="hint" style="font-weight:600;color:var(--ink)">${total} playing · ${wc} ${plural(wc, "woman", "women")}${subM + subF ? ` · ${subM + subF} ${plural(subM + subF, "sub", "subs")}` : ""}</p>${warn}`;
-    const make = { fill: "Make this lineup", empty: "Start the lineup", copy: "Copy the lineup" }[mode];
+    const make = { fill: "Make this lineup", empty: "Start the lineup", copy: "Copy the lineup", shot: "Make this week's lineup" }[mode];
     return `<form class="panel newgame" id="newform" novalidate><h2>New lineup</h2><div class="ng-modes" role="group" aria-label="How to start">${modes}</div><div class="fields">` +
       `<label class="fld">Game date<input type="date" id="ng-date" data-field="ng-date" value="${esc(ng.date)}"></label>` +
       `<label class="fld">Who are you playing? (optional)<input type="text" id="ng-opp" data-field="ng-opp" value="${esc(ng.opp)}" placeholder="Team name" maxlength="80" autocomplete="off" enterkeyhint="done"></label></div>` +
@@ -1673,6 +1673,7 @@ const ALG = (function () {
   const NG_MODES = [
     ["fill", "Auto-fill", "Pick who's here. The app sets the batting order and every position.", '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M12 3l1.8 4.6L18 9l-4.2 1.4L12 15l-1.8-4.6L6 9l4.2-1.4zM18 15l.9 2.1L21 18l-2.1.9L18 21l-.9-2.1L15 18l2.1-.9z"/></svg>'],
     ["empty", "From scratch", "Pick who's here. You set the order and positions yourself.", '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M4 20h4L19 9l-4-4L4 16zM13.5 6.5l4 4"/></svg>'],
+    ["shot", "From a screenshot", "Upload Adrian's Google Sheet screenshot. Batting order and positions come straight from it.", '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="8.5" cy="10.5" r="1.5"/><path d="M21 16l-5-5-8 8"/></svg>'],
     ["copy", "Copy a past game", "Same players and spots as an old lineup. Change anything after.", '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="8" y="8" width="12" height="12" rx="2"/><path d="M16 8V6a2 2 0 0 0-2-2H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h2"/></svg>']
   ];
   // Auto-fill preview: the same players planned at each game level, without saving anything.
@@ -2465,6 +2466,7 @@ const ALG = (function () {
   // mode: "fill" (Auto-fill everything), "copy" (a past game exactly) or "empty" (players only).
   function createGame(mode) {
     if (!guard()) return;
+    if (mode === "shot") { createFromShot(); return; }
     const ng = ngState(); const date = isDate(ng.date) ? ng.date : todayIso(); const n = S.settings.innings;
     const pick = document.getElementById("ng-src"); if (pick) ng.src = pick.value;
     // Auto-fill saves the level showing in the preview strip, even if the swipe has not settled yet.
@@ -2665,17 +2667,21 @@ const ALG = (function () {
     if (m.res) h += impPreviewHtml(m);
     return h + `</section>`;
   }
+  function impTable(r, field) {
+    let h = `<div class="imp-wrap"><table class="imp-tab" style="--n:${r.n};--a:${Math.ceil(r.n / 2) + 1}"><thead><tr><th scope="col" class="nm-c">In the sheet</th><th scope="col">Player in the app</th>${range(r.n).map(i => `<th scope="col" class="ip">${i + 1}</th>`).join("")}</tr></thead><tbody>`;
+    r.rows.forEach((x, k) => {
+      h += `<tr class="${x.pid ? "" : "miss"}"><td class="nm nm-c">${esc(x.name)}</td><td class="sel-c"><select class="inp" id="imp-p-${k}" data-field="${field}" data-k="${k}" aria-label="Who is ${esc(x.name)} in the app?">${impOpts(x)}</select></td>` +
+        x.pos.map((p, i) => `<td data-i="${i + 1}" class="ip${p === "EH" ? " eh" : ""}${r.bad.some(b => b.name === x.name && b.i === i) ? " bad" : ""}">${p ? esc(p) : "?"}</td>`).join("") + `</tr>`;
+    });
+    h += `</tbody></table></div>`;
+    return h;
+  }
   function impPreviewHtml(m) {
     const r = m.res;
     if (!r.rows.length) return `<p class="imp-bad" role="alert" id="imp-sum" tabindex="-1">No lineup found in that. Copy the whole Week tab, including the row with Name and the inning numbers 1, 2, 3.</p>`;
     const on = r.rows.filter(x => x.pid).length; const dupe = impDupe(m); const warn = impChecks(m);
     let h = `<p class="imp-sum" role="status" id="imp-sum" tabindex="-1">${r.rows.length} players, ${r.n} innings${isDate(m.date) ? ", " + esc(fmtLong(m.date)) : ""}${m.opp ? ", vs " + esc(m.opp) : ""}.</p>`;
-    h += `<div class="imp-wrap"><table class="imp-tab" style="--n:${r.n};--a:${Math.ceil(r.n / 2) + 1}"><thead><tr><th scope="col" class="nm-c">In the sheet</th><th scope="col">Player in the app</th>${range(r.n).map(i => `<th scope="col" class="ip">${i + 1}</th>`).join("")}</tr></thead><tbody>`;
-    r.rows.forEach((x, k) => {
-      h += `<tr class="${x.pid ? "" : "miss"}"><td class="nm nm-c">${esc(x.name)}</td><td class="sel-c"><select class="inp" id="imp-p-${k}" data-field="imp-map" data-k="${k}" aria-label="Who is ${esc(x.name)} in the app?">${impOpts(x)}</select></td>` +
-        x.pos.map((p, i) => `<td data-i="${i + 1}" class="ip${p === "EH" ? " eh" : ""}${r.bad.some(b => b.name === x.name && b.i === i) ? " bad" : ""}">${p ? esc(p) : "?"}</td>`).join("") + `</tr>`;
-    });
-    h += `</tbody></table></div>`;
+    h += impTable(r, "imp-map");
     if (dupe) warn.unshift("You already have " + (dupe.opponent ? "vs " + dupe.opponent + " on " : "a game on ") + fmtLong(dupe.date) + (dupe.archived ? " (archived)" : "") + ". Saving makes a second copy.");
     if (warn.length) h += `<ul class="imp-warn">${warn.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
     h += `<div class="imp-acts"><button type="button" class="btn primary" id="imp-save" data-act="imp-save"${on && isDate(m.date) ? "" : " disabled"}>${dupe ? "Save it anyway" : "Save this game"}</button>` +
@@ -3037,9 +3043,54 @@ const ALG = (function () {
     other: "That file couldn't be read. Try downloading it again, or copy the cells from the sheet and paste them instead."
   };
   // A screenshot of the old sheet: read on this device, then handled exactly like a one-tab PDF.
-  async function impShot(file, m) {
+  // New lineup > From a screenshot: read Adrian's sheet, check names, then make this week's lineup exactly as the sheet has it.
+  function shotState(ng) { return ng.shot || (ng.shot = { busy: "", err: "", res: null }); }
+  function shotHtml(ng) {
+    const sh = shotState(ng);
+    let h = `<div class="sec-head ng-who"><h3>Upload the sheet</h3><span class="sub">A screenshot of the Google Sheet lineup</span></div>` +
+      `<div class="imp-file"><button type="button" class="btn${sh.res ? "" : " primary"}" id="ng-shot-pick" data-act="ng-shot-pick"${sh.busy ? " disabled" : ""}>${sh.res ? "Choose another screenshot" : "Choose a screenshot"}</button>` +
+      `<input type="file" id="ng-shot-file" data-field="ng-shot-file" accept="image/*" hidden tabindex="-1" aria-hidden="true"><span class="sub">Or paste it here (Ctrl+V). It is read on this device and not uploaded.</span></div>`;
+    if (sh.busy) h += `<p class="imp-sum" id="ng-shot-status" role="status">${esc(sh.busy)}</p>`;
+    if (sh.err) h += `<p class="imp-bad" role="alert" id="ng-shot-err" tabindex="-1">${esc(sh.err)}</p>`;
+    if (sh.res) {
+      const r = sh.res, m = { res: r, date: ng.date, opp: ng.opp }, warn = impChecks(m), dupe = impDupe(m);
+      h += `<p class="imp-sum" role="status">${r.rows.length} players, ${r.n} innings, for ${esc(fmtLong(ng.date))}. Check each name, then make the lineup.</p>` + impTable(r, "ng-shot-map");
+      if (dupe) warn.unshift("You already have " + (dupe.opponent ? "vs " + dupe.opponent + " on " : "a lineup on ") + fmtLong(dupe.date) + ". Making this one adds a second copy.");
+      if (warn.length) h += `<ul class="imp-warn">${warn.map(w => `<li>${esc(w)}</li>`).join("")}</ul>`;
+      h += `<p class="hint">EH is the bench. The batting order and every position stay exactly as on the sheet; you can still change anything after.</p>`;
+    }
+    return h;
+  }
+  async function shotFile(file) {
+    const ng = S.ui.ng; if (!ng || !file || !guard()) return;
+    const sh = shotState(ng); if (sh.busy) return;
+    if (!/^image\//.test(file.type || "") && !/\.(png|jpe?g|webp|gif|bmp)$/i.test(file.name || "")) { sh.err = IMP_FILE_ERR.image; render(); return; }
+    if (file.size > IMP_MAX.image) { sh.err = IMP_FILE_ERR.big; render(); return; }
+    sh.err = ""; sh.res = null; sh.busy = "Reading the screenshot..."; render();
+    const say = t => { sh.busy = t + "..."; const el = document.getElementById("ng-shot-status"); if (el) el.textContent = sh.busy; };
+    try {
+      const sheets = await impShot(file, say);
+      if (S.ui.ng !== ng) return;
+      const games = impGames(sheets); if (!games.length) throw impErr("noshot");
+      impPlan(games); sh.res = games[0].res; sh.busy = ""; S.focusId = "ng-make";
+    } catch (e) {
+      if (S.ui.ng !== ng) return;
+      sh.busy = ""; sh.err = IMP_FILE_ERR[e && e.imp ? e.imp : "other"] || IMP_FILE_ERR.other; S.focusId = "ng-shot-err";
+    }
+    render();
+  }
+  function createFromShot() {
+    const ng = ngState(), sh = ng.shot;
+    if (!sh || !sh.res) { toast("Choose a screenshot of the sheet first."); return; }
+    if (sh.busy) { toast("Still reading the screenshot..."); return; }
+    const date = isDate(ng.date) ? ng.date : todayIso();
+    const id = impStore(sh.res, date, (ng.opp || "").trim());
+    if (!id) { toast("Match at least one player first."); return; }
+    S.ui.newOpen = false; S.ui.ng = null; S.ui.inn = 0;
+    location.hash = "game-" + id;
+  }
+  async function impShot(file, say) {
     if (typeof SHOTGRID === "undefined") throw impErr("shotlib");
-    const say = t => { m.busy = t + "..."; const el = document.querySelector("#imp .imp-sum[role=status]"); if (el) el.textContent = m.busy; else render(); };
     let g;
     try { g = await SHOTGRID.read(file, volWorker, { innings: S.settings.innings }, say); }
     catch (e) { throw impErr(e && e.message === "load" ? "shotlib" : "image"); }
@@ -3060,7 +3111,7 @@ const ALG = (function () {
       let sheets;
       if (kind === "xlsx") { if (head.slice(0, 2) !== "PK") throw impErr("zip"); sheets = await impXlsx(buf); }
       else if (kind === "pdf") { if (head !== "%PDF-") throw impErr("pdf"); sheets = await impPdf(buf); }
-      else if (kind === "image") sheets = await impShot(file, m);
+      else if (kind === "image") sheets = await impShot(file, t => { m.busy = t + "..."; const el = document.querySelector("#imp .imp-sum[role=status]"); if (el) el.textContent = m.busy; else render(); });
       else sheets = [{ name: name.replace(/\.[^.]+$/, ""), rows: impCells(new TextDecoder().decode(buf)) }];
       if (S.ui.imp !== m) return;
       const games = impGames(sheets); m.busy = "";
@@ -3159,6 +3210,7 @@ const ALG = (function () {
       case "imp-all": impAll(); break;
       case "imp-read": impReadNow(); break;
       case "imp-save": impSave(); break;
+      case "ng-shot-pick": { const fi = document.getElementById("ng-shot-file"); if (fi && guard()) fi.click(); break; }
       case "ng-mode": { const ng = ngState(); ng.mode = t.dataset.v; S.focusId = t.id; render(); break; }
       case "new-open": if (!guard()) return; S.ui.newOpen = true; S.ui.ng = null; S.focusId = "ng-date"; render(); break;
       case "ng-toggle": { const ng = ngState(); const id = t.dataset.pid; if (ng.sel.has(id)) ng.sel.delete(id); else ng.sel.add(id); S.focusId = t.id; render(); break; }
@@ -3196,7 +3248,7 @@ const ALG = (function () {
         snap(g); g.order = copyOrder(sg, g.innings); touch(g);
         toast("Loaded the lineup from " + fmtLong(sg.date) + ". Tap Undo to go back."); S.focusId = "btn-undo"; render(); break;
       }
-      case "ng-make": createGame(t.dataset.mode === "copy" ? "copy" : t.dataset.mode === "empty" ? "empty" : "fill"); break;
+      case "ng-make": createGame(t.dataset.mode === "copy" ? "copy" : t.dataset.mode === "empty" ? "empty" : t.dataset.mode === "shot" ? "shot" : "fill"); break;
       case "help-off": S.ui.helpOff = true; try { localStorage.setItem("acc-lineups-help-off", "1"); } catch (e) { /* storage blocked */ } render(); break;
       case "new-close": S.ui.newOpen = false; S.focusId = "btn-new"; render(); break;
       case "who-toggle": if (!g) return; S.ui.whoOpen = S.ui.whoOpen === g.id ? null : g.id; S.focusId = "btn-who"; render(); break;
@@ -3400,10 +3452,11 @@ const ALG = (function () {
 
   // Importer: a screenshot pasted while the importer is open is read straight away.
   document.addEventListener("paste", ev => {
-    if (!S.ui.imp || S.ui.imp.busy || !S.canWrite) return;
+    const ngp = S.ui.newOpen && S.ui.ng && S.ui.ng.mode === "shot" ? S.ui.ng : null;
+    if (!S.canWrite || (ngp ? ngp.shot && ngp.shot.busy : !S.ui.imp || S.ui.imp.busy)) return;
     const it = Array.from((ev.clipboardData && ev.clipboardData.items) || []).find(x => x.kind === "file" && /^image\//.test(x.type));
     const f = it && it.getAsFile(); if (!f) return;
-    ev.preventDefault(); impFile(f);
+    ev.preventDefault(); if (ngp) shotFile(f); else impFile(f);
   });
   // Importer: drop a file anywhere while it is open. A missed drop would otherwise open the file in place of the app.
   ["dragover", "drop"].forEach(type => document.addEventListener(type, ev => {
@@ -3445,6 +3498,8 @@ const ALG = (function () {
       case "g-date": if (g && guard() && isDate(el.value)) { g.date = el.value; touch(g); } break;
       case "g-inn": if (g && guard()) { snap(g); const n = clampInt(el.value, 3, 12, g.innings); g.innings = n; g.order.forEach(e => { e.pos = fit(e.pos, n); }); if (S.ui.inn >= n) S.ui.inn = n - 1; touch(g); render(); } break;
       case "ng-src": ngState().src = el.value; break;
+      case "ng-shot-file": { const fl = el.files && el.files[0]; el.value = ""; if (fl) shotFile(fl); break; }
+      case "ng-shot-map": { const sh = S.ui.ng && S.ui.ng.shot, x = sh && sh.res && sh.res.rows[Number(el.dataset.k)]; if (x) { x.pid = String(el.value).slice(0, 80); S.focusId = el.id; render(); } break; }
       case "ng-same": ngState().same = el.value; break;
       case "imp-inc": { const g = S.ui.imp && S.ui.imp.file && S.ui.imp.file.games[Number(el.dataset.k)]; if (g && !g.saved) { g.inc = el.checked; g.incSet = true; S.focusId = el.id; render(); } break; }
       case "vol-file": { const fl = el.files && el.files[0]; el.value = ""; if (fl) volFile(fl); break; }
