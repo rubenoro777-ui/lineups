@@ -878,76 +878,9 @@ const ALG = (function () {
       `<label class="fld">Opponent<input type="text" id="ng-opp" data-field="ng-opp" value="${esc(ng.opp)}" placeholder="Optional" maxlength="80" autocomplete="off"></label></div>` +
       `<fieldset class="radios"><legend>Start from</legend>` +
       `<label class="radio"><input type="radio" name="ng-from" data-field="ng-from" value="roster"${ng.from === "roster" ? " checked" : ""}> Build from the roster <span class="sub">(${avail.length} available, ${aw} ${plural(aw, "woman", "women")}; batting order and all innings filled in)</span></label>` +
-      `${copyOpt}<label class="radio"><input type="radio" name="ng-from" data-field="ng-from" value=""${!ng.from ? " checked" : ""}> Blank lineup with every available player</label>` +
-      `<label class="radio"><input type="radio" name="ng-from" data-field="ng-from" value="sheet"${ng.from === "sheet" ? " checked" : ""}> Import from the Google Sheet <span class="sub">(a screenshot, or cells copied from it)</span></label></fieldset>` +
-      (ng.from === "sheet" ? importHtml(ng) : `<p class="hint">Tick who's available on the Roster tab first. You can still change who's playing inside the game.</p>`) +
+      `${copyOpt}<label class="radio"><input type="radio" name="ng-from" data-field="ng-from" value=""${!ng.from ? " checked" : ""}> Blank lineup with every available player</label></fieldset>` +
+      `<p class="hint">Tick who's available on the Roster tab first. You can still change who's playing inside the game.</p>` +
       `<div class="actions"><button type="submit" class="btn primary">Create lineup</button><button type="button" class="btn ghost" data-act="new-close">Cancel</button></div></form>`;
-  }
-
-  /* Import from the Google Sheet: a screenshot (read on this device) or pasted cells, reviewed before saving */
-  function impState(ng) { if (!ng.imp) ng.imp = { busy: false, step: "", prog: 0, err: "", rows: null, innings: 0, text: "", src: "" }; return ng.imp; }
-  function impStatusText(im) { return im.busy ? im.step + (im.prog ? " " + Math.round(im.prog * 100) + "%" : "") + "…" : ""; }
-  function importHtml(ng) {
-    const im = impState(ng);
-    const players = Array.from(S.players.values()).sort(byFull);
-    let h = `<div class="imp" id="imp">` +
-      `<div class="imp-pick"><label class="btn${im.rows ? "" : " primary"} filebtn${im.busy ? " busy" : ""}" id="imp-file-lbl">${im.rows ? "Choose another screenshot" : "Choose screenshot"}<input type="file" id="imp-file" data-field="imp-file" accept="image/*"${im.busy ? " disabled" : ""}></label>` +
-      `<span class="sub">or paste one here (Ctrl+V or ⌘V). It's read on this device; cropping to the lineup helps.</span></div>` +
-      `<details class="imp-paste"${im.text ? " open" : ""}><summary>Or paste the cells instead</summary><p class="hint">In the sheet, select from Lineup Spot 1 across to inning 6 down to row 16, copy, and paste below. This is exact, so use it when you can open the sheet.</p>` +
-      `<textarea class="copy-ta imp-ta" id="imp-text" data-field="imp-text" rows="4" placeholder="1&#9;Male&#9;Oro, Ruben&#9;&#9;P&#9;P …">${esc(im.text)}</textarea>` +
-      `<button type="button" class="btn" data-act="imp-read-text" id="imp-read-text">Read pasted cells</button></details>` +
-      `<p class="imp-status" id="imp-status" role="status" aria-live="polite">${esc(impStatusText(im))}</p>` +
-      (im.err ? `<p class="imp-err" role="alert">${esc(im.err)}</p>` : "");
-    if (im.rows) {
-      const n = im.innings;
-      const fresh = im.rows.filter(r => r.pid === "new").length;
-      const unsure = im.rows.filter(r => r.pid && r.pid !== "new" && r.conf < 0.8).length;
-      h += `<p class="hint">Read ${im.rows.length} ${plural(im.rows.length, "row", "rows")} from ${esc(im.src)}. Check the names and positions, and fix anything it misread.` +
-        (unsure ? ` Rows marked ? are a guess.` : "") + (fresh ? ` ${fresh} ${plural(fresh, "name isn't", "names aren't")} on the roster and will be added.` : "") + `</p>` +
-        `<div class="tablewrap"><table class="imp-table"><thead><tr><th scope="col">#</th><th scope="col">Read as</th><th scope="col">Player</th>${range(n).map(i => `<th scope="col">${i + 1}</th>`).join("")}</tr></thead><tbody>` +
-        im.rows.map((r, k) => {
-          const sel = `<select class="inp" id="imp-pid-${k}" data-field="imp-pid" data-r="${k}" aria-label="Player batting ${k + 1}"><option value=""${!r.pid ? " selected" : ""}>Skip this row</option><option value="new"${r.pid === "new" ? " selected" : ""}>Add as new player</option>` +
-            players.map(p => `<option value="${esc(p.id)}"${r.pid === p.id ? " selected" : ""}>${esc(fullName(p))}${p.active ? "" : " (inactive)"}</option>`).join("") + `</select>`;
-          const extra = r.pid === "new" ? `<div class="imp-new"><input class="inp" id="imp-name-${k}" data-field="imp-name" data-r="${k}" value="${esc(r.newName)}" placeholder="Last, First" maxlength="80" autocomplete="off" aria-label="New player's name"><span class="seg"><button type="button" id="imp-sex-${k}-M" data-act="imp-sex" data-r="${k}" data-sex="M" aria-pressed="${r.sex === "M"}">M</button><button type="button" id="imp-sex-${k}-F" data-act="imp-sex" data-r="${k}" data-sex="F" aria-pressed="${r.sex === "F"}">F</button></span></div>` : "";
-          const q = r.pid && r.pid !== "new" && r.conf < 0.8 ? `<span class="imp-q" title="Not sure about this match">?</span>` : "";
-          return `<tr${r.pid ? "" : ` class="skip"`}><td class="cnum">${k + 1}</td><td class="imp-read"><span class="sx sx-${r.sex}">${r.sex}</span>${r.name ? esc(r.name) : `<span class="sub">blank</span>`}</td><td class="imp-who"><div class="imp-sel">${sel}${q}</div>${extra}</td>` +
-            range(n).map(i => `<td><select class="imp-pos" id="imp-pos-${k}-${i}" data-field="imp-pos" data-r="${k}" data-i="${i}" aria-label="Batting ${k + 1}, inning ${i + 1}"><option value="">–</option>${FIELD.concat(["EH"]).map(p => `<option value="${p}"${r.pos[i] === p ? " selected" : ""}>${p}</option>`).join("")}</select></td>`).join("") + `</tr>`;
-        }).join("") + `</tbody></table></div>`;
-    }
-    return h + `</div>`;
-  }
-  function impUpdateStatus(im) { const el = document.getElementById("imp-status"); if (el) el.textContent = impStatusText(im); }
-  function impApply(im, res, src) {
-    im.busy = false; im.step = ""; im.prog = 0;
-    const rows = res.rows;
-    if (!rows.length) {
-      im.err = src === "image" ? "Couldn't find lineup rows in that picture. Try a sharper screenshot cropped to the lineup, or paste the cells instead." : "Couldn't find lineup rows in that text. Copy from the Lineup Spot column across to the last inning.";
-      render(); return;
-    }
-    const plist = Array.from(S.players.values()).map(p => ({ id: p.id, name: p.name, sex: p.sex }));
-    const m = SHEETIMPORT.matchAll(rows, plist);
-    im.innings = Math.max(3, Math.min(12, res.innings || S.settings.innings));
-    im.rows = rows.map((r, k) => ({ name: r.name, sex: r.sex, newName: r.name, pos: fit(r.pos, im.innings), pid: m[k] ? m[k].id : r.name.trim() ? "new" : "", conf: m[k] ? m[k].s : 0 }));
-    im.src = src === "image" ? "the screenshot" : "the pasted cells";
-    im.err = "";
-    const n = im.rows.filter(r => r.pid).length;
-    toast(`Read ${n} ${plural(n, "player", "players")}. Check them, then Create lineup.`);
-    render();
-  }
-  async function impImage(file) {
-    const ng = S.ui.ng; if (!ng || !file) return;
-    const im = impState(ng);
-    if (im.busy) return;
-    if (!/^image\//.test(file.type || "")) { im.err = "That file isn't an image."; render(); return; }
-    if (typeof SHEETIMPORT === "undefined") { im.err = "The import tool didn't load. Reload the page and try again."; render(); return; }
-    im.busy = true; im.err = ""; im.step = "Starting"; im.prog = 0; render();
-    try {
-      const res = await SHEETIMPORT.readImage(file, { innings: S.settings.innings }, (step, prog) => { im.step = step; im.prog = prog || 0; impUpdateStatus(im); });
-      if (S.ui.ng !== ng) return;
-      impApply(im, res, "image");
-    } catch (e) {
-      im.busy = false; im.err = (e && e.message) || "Couldn't read that screenshot."; render();
-    }
   }
 
   /* Dugout card */
@@ -1273,9 +1206,7 @@ const ALG = (function () {
   function newPlayerId(name) { const base = slug(name) || "player"; let id = base; while (S.players.has(id) || S.deleted.has("players/" + id)) id = base + "-" + rid(3); return id; }
   function createGame() {
     if (!guard()) return;
-    const ng = ngState(); const date = isDate(ng.date) ? ng.date : todayIso();
-    if (ng.from === "sheet") { createFromSheet(ng, date); return; }
-    const n = S.settings.innings;
+    const ng = ngState(); const date = isDate(ng.date) ? ng.date : todayIso(); const n = S.settings.innings;
     const src = ng.from && ng.from !== "roster" ? S.games.get(ng.from) : null;
     const avail = Array.from(S.players.values()).filter(p => p.active && p.available);
     let order;
@@ -1290,36 +1221,6 @@ const ALG = (function () {
     S.games.set(id, g);
     save("games/" + id, 0);
     S.ui.newOpen = false; S.ui.ng = null; S.ui.inn = 0;
-    location.hash = "game-" + id;
-  }
-  function createFromSheet(ng, date) {
-    const im = impState(ng);
-    if (im.busy) { toast("Still reading the screenshot…"); return; }
-    if (!im.rows) { toast("Choose a screenshot or paste the cells first."); return; }
-    const use = im.rows.filter(r => r.pid);
-    if (!use.length) { toast("Every row is set to Skip. Pick at least one player."); return; }
-    if (use.some(r => r.pid === "new" && (!r.newName.trim() || (r.sex !== "M" && r.sex !== "F")))) { toast("Give each new player a name and M or F."); return; }
-    const seen = new Set(); const dup = use.find(r => r.pid !== "new" && (seen.has(r.pid) || !seen.add(r.pid)));
-    if (dup) { toast(`${fullName(S.players.get(dup.pid))} is picked twice. Fix one of the rows.`); return; }
-    const n = im.innings; const order = [];
-    for (const r of use) {
-      let pid = r.pid;
-      if (pid === "new") {
-        const name = r.newName.trim().replace(/\s+/g, " ");
-        const ex = Array.from(S.players.values()).find(p => p.name.toLowerCase() === name.toLowerCase());
-        pid = ex ? ex.id : addPlayer({ name: name, sex: r.sex, pos: "" }, false);
-        if (!pid) return;
-        r.pid = pid;
-      }
-      if (!order.some(e => e.p === pid)) order.push({ p: pid, pos: fit(r.pos, n) });
-    }
-    let id = "g-" + date.replace(/-/g, "") + "-" + rid(4);
-    while (S.games.has(id)) id = "g-" + date.replace(/-/g, "") + "-" + rid(4);
-    const g = { id: id, date: date, opponent: (ng.opp || "").trim().slice(0, 80), innings: n, order: order, createdAt: new Date().toISOString() };
-    S.games.set(id, g);
-    save("games/" + id, 0);
-    S.ui.newOpen = false; S.ui.ng = null; S.ui.inn = 0;
-    toast("Lineup imported from the sheet");
     location.hash = "game-" + id;
   }
   function addPlayer(src, toGame) {
@@ -1443,13 +1344,6 @@ const ALG = (function () {
       case "copy-captain": if (captainKey) copy(location.origin + location.pathname + "#key=" + captainKey, "Captain link"); break;
       case "lock": forgetKey(); S.canWrite = false; toast("Captain mode is off on this device."); location.hash = "games"; render(); break;
       case "np-sex": S.ui.np.sex = t.dataset.sex; S.focusId = t.id; render(); break;
-      case "imp-read-text": {
-        const ng = S.ui.ng; if (!ng) return; const im = impState(ng);
-        if (!im.text.trim()) { toast("Paste the cells into the box first."); return; }
-        if (typeof SHEETIMPORT === "undefined") { toast("The import tool didn't load. Reload the page."); return; }
-        S.focusId = "imp-read-text"; impApply(im, SHEETIMPORT.parseText(im.text), "text"); break;
-      }
-      case "imp-sex": { const im = S.ui.ng && S.ui.ng.imp; const r = im && im.rows && im.rows[+t.dataset.r]; if (r) { r.sex = t.dataset.sex; S.focusId = t.id; render(); } break; }
     }
   });
 
@@ -1460,8 +1354,6 @@ const ALG = (function () {
       case "g-opp": if (g && S.canWrite) { g.opponent = el.value.slice(0, 80); touch(g); } break;
       case "ng-date": ngState().date = el.value; break;
       case "ng-opp": ngState().opp = el.value; break;
-      case "imp-text": impState(ngState()).text = el.value; break;
-      case "imp-name": { const im = S.ui.ng && S.ui.ng.imp; const rw = im && im.rows && im.rows[+el.dataset.r]; if (rw) rw.newName = el.value.slice(0, 80); break; }
       case "np-name": S.ui.np.name = el.value; break;
       case "qa-name": if (S.ui.qa) S.ui.qa.name = el.value; break;
       case "pl-name": { const p = S.players.get(el.dataset.id); if (p && S.canWrite) { p.name = el.value.slice(0, 80); save("players/" + p.id, 700); } break; }
@@ -1477,10 +1369,7 @@ const ALG = (function () {
     switch (f) {
       case "g-date": if (g && guard() && isDate(el.value)) { g.date = el.value; touch(g); } break;
       case "g-inn": if (g && guard()) { snap(g); const n = clampInt(el.value, 3, 12, g.innings); g.innings = n; g.order.forEach(e => { e.pos = fit(e.pos, n); }); if (S.ui.inn >= n) S.ui.inn = n - 1; touch(g); render(); } break;
-      case "ng-from": ngState().from = el.value; if (el.value === "sheet" || S.ui.ng.imp) { S.focusId = el.id || null; render(); } break;
-      case "imp-file": { const file = el.files && el.files[0]; el.value = ""; if (file) { S.focusId = "imp-file"; impImage(file); } break; }
-      case "imp-pid": { const im = S.ui.ng && S.ui.ng.imp; const rw = im && im.rows && im.rows[+el.dataset.r]; if (rw) { rw.pid = el.value; rw.conf = 1; S.focusId = el.id; render(); } break; }
-      case "imp-pos": { const im = S.ui.ng && S.ui.ng.imp; const rw = im && im.rows && im.rows[+el.dataset.r]; if (rw) rw.pos[+el.dataset.i] = el.value; break; }
+      case "ng-from": ngState().from = el.value; break;
       case "ng-date": ngState().date = el.value; break;
       case "qa-pos": if (S.ui.qa) S.ui.qa.pos = el.value; break;
       case "np-pos": S.ui.np.pos = el.value; break;
@@ -1514,15 +1403,6 @@ const ALG = (function () {
       const id = addPlayer(S.ui.qa, true);
       if (id) { snap(g); g.order.push({ p: id, pos: fit([], g.innings) }); touch(g); S.ui.qa = null; S.focusId = "pn-" + id; render(); }
     }
-  });
-
-  // A screenshot pasted while the sheet import is open gets read right away.
-  document.addEventListener("paste", ev => {
-    const ng = S.ui.ng; if (!S.ui.newOpen || !ng || ng.from !== "sheet" || !S.canWrite) return;
-    const items = Array.from((ev.clipboardData && ev.clipboardData.items) || []);
-    const it = items.find(x => x.kind === "file" && /^image\//.test(x.type));
-    if (!it) return;
-    ev.preventDefault(); impImage(it.getAsFile());
   });
 
   document.addEventListener("keydown", ev => {
