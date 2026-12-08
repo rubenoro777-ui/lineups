@@ -2546,8 +2546,8 @@ const ALG = (function () {
   function impMatch(name, sex) {
     const n = nkey(name); if (!n) return "";
     if (/^sub\b|^sub[mf]$/.test(n)) { const sx = sex || (/f$/.test(n) ? "F" : /m$/.test(n) ? "M" : ""); return sx ? "sub:" + sx : ""; }
-    const a = splitName(name), f = nkey(a.first), l = nkey(a.last);
-    const all = Array.from(S.players.values()).filter(p => !SUB_RE.test(p.id)).map(p => { const b = splitName(p.name); return { id: p.id, f: nkey(b.first), l: nkey(b.last), sex: p.sex }; });
+    const a = splitName(name), f = nkey(a.first).replace(/ /g, ""), l = nkey(a.last); // "P.J." and "PJ" are the same first name
+    const all = Array.from(S.players.values()).filter(p => !SUB_RE.test(p.id)).map(p => { const b = splitName(p.name); return { id: p.id, f: nkey(b.first).replace(/ /g, ""), l: nkey(b.last), sex: p.sex }; });
     // The sheet's M/F column is sometimes wrong (a woman marked Male), so a full name that is unique on the roster matches whatever the sex says.
     const one = (test, anySex) => { const hit = all.filter(x => test(x) && (anySex || !sex || x.sex === sex)); return hit.length === 1 ? hit[0].id : ""; };
     return one(x => x.f === f && x.l === l) || one(x => x.f === l && x.l === f) || (f && l ? one(x => x.f === f && x.l === l, true) || one(x => x.f === l && x.l === f, true) : "")
